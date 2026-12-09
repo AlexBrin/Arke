@@ -88,6 +88,9 @@ impl Explorer {
                 }
             }
             C::Open => self.open_targets(&targets, cx),
+            C::SaveArchiveChanges => {
+                self.save_archive_changes(&crate::explorer::ops::SaveArchiveChanges, window, cx);
+            }
             C::OpenInNewTab => {
                 if let Some((path, true)) = targets.first().cloned() {
                     cx.emit(ExplorerEvent::OpenInNewTab {

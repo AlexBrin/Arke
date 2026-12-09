@@ -1,6 +1,6 @@
-//! Архивы как каталоги только для чтения, без распаковки при переходах
+//! Архивы как каталоги с записью поддерживаемых ZIP и без распаковки при переходах
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +23,7 @@ pub(super) const MAX_FILE_SIZE: u64 = 512 * 1024 * 1024;
 type Decoder = dyn Fn(&[u8]) -> String + Send + Sync;
 
 struct Catalog {
+    writable: bool,
     size: u64,
     modified: Option<SystemTime>,
     loaded: Instant,
@@ -35,9 +36,18 @@ pub struct ArchiveFs {
     inner: Arc<dyn Fs>,
     decode: Arc<Decoder>,
     catalogs: Mutex<HashMap<PathBuf, Arc<Catalog>>>,
-    roots: Mutex<HashSet<PathBuf>>,
+    roots: Mutex<HashMap<PathBuf, bool>>,
+    external: Mutex<HashMap<PathBuf, Arc<Mutex<WorkingCopy>>>>,
+    recovery_dir: Option<PathBuf>,
     // Внешнее приложение может удерживать копию после перехода в другую вкладку
     copies: Mutex<Vec<tempfile::TempDir>>,
+}
+
+struct WorkingCopy {
+    local: PathBuf,
+    hash: [u8; 32],
+    version: super::edit::Version,
+    manifest: Option<PathBuf>,
 }
 
 impl ArchiveFs {
@@ -47,9 +57,18 @@ impl ArchiveFs {
             inner,
             decode,
             catalogs: Mutex::new(HashMap::new()),
-            roots: Mutex::new(HashSet::new()),
+            roots: Mutex::new(HashMap::new()),
+            external: Mutex::new(HashMap::new()),
+            recovery_dir: None,
             copies: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Задаёт каталог восстановления рабочих копий без обращения к файловой системе
+    #[must_use]
+    pub fn with_recovery_dir(mut self, directory: Option<PathBuf>) -> Self {
+        self.recovery_dir = directory;
+        self
     }
 
     fn locate(&self, path: &Path) -> Option<PathBuf> {
@@ -139,6 +158,7 @@ impl ArchiveFs {
             ));
         }
         let catalog = Arc::new(Catalog {
+            writable: super::edit::writable(archive),
             size: stat.size,
             modified: stat.modified,
             loaded: Instant::now(),
@@ -157,7 +177,9 @@ impl ArchiveFs {
         }
         catalogs.insert(archive.to_path_buf(), Arc::clone(&catalog));
         drop(catalogs);
-        self.roots.lock().insert(archive.to_path_buf());
+        self.roots
+            .lock()
+            .insert(archive.to_path_buf(), catalog.writable);
         Ok(catalog)
     }
 
@@ -225,15 +247,85 @@ fn too_large() -> io::Error {
 }
 
 impl Fs for ArchiveFs {
+    fn archive_root(&self, path: &Path) -> Option<PathBuf> {
+        self.roots
+            .lock()
+            .keys()
+            .find(|archive| path.starts_with(archive))
+            .cloned()
+    }
+
+    fn archive_writable(&self, path: &Path) -> bool {
+        let Some(root) = self.archive_root(path) else {
+            return false;
+        };
+        self.roots.lock().get(&root).copied().unwrap_or(false)
+    }
+
+    fn edit_archive(
+        &self,
+        archive: &Path,
+        edits: &[super::edit::Edit],
+        cancel: &AtomicBool,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> io::Result<()> {
+        super::edit::update(archive, edits, cancel, progress)?;
+        self.catalogs.lock().remove(archive);
+        // Перезагрузка восстанавливает возможности записи для других открытых вкладок
+        // Фиксация уже завершена, ошибка повторного чтения не отменяет успешную запись
+        let _ = self.catalog(archive);
+        Ok(())
+    }
+
+    fn save_archive_changes(
+        &self,
+        path: &Path,
+        cancel: &AtomicBool,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> io::Result<usize> {
+        self.save_working_copies(path, cancel, progress)
+    }
     fn is_archive_path(&self, path: &Path) -> bool {
         self.roots
             .lock()
-            .iter()
+            .keys()
             .any(|archive| path.starts_with(archive))
     }
 
     fn local_path(&self, path: &Path) -> io::Result<PathBuf> {
-        self.materialize(path, MAX_FILE_SIZE)
+        let Some(root) = self.archive_root(path).or_else(|| self.locate(path)) else {
+            return self.inner.local_path(path);
+        };
+        if root == path {
+            return self.inner.local_path(path);
+        }
+        if !self.catalog(&root)?.writable {
+            return self.materialize(path, MAX_FILE_SIZE);
+        }
+        self.recover_working_copies(&root)?;
+        let existing = self.external.lock().get(path).cloned();
+        if let Some(existing) = existing {
+            return Ok(existing.lock().local.clone());
+        }
+        let local = self.materialize(path, MAX_FILE_SIZE)?;
+        if let Some(archive) = self.archive_root(path)
+            && archive != path
+            && self.archive_writable(path)
+        {
+            let mut copy = WorkingCopy {
+                hash: super::edit::digest(&local)?,
+                version: super::edit::content_version(&local)?,
+                local: local.clone(),
+                manifest: None,
+            };
+            self.persist_working_copy(path, &mut copy)?;
+            let local = copy.local.clone();
+            self.external
+                .lock()
+                .insert(path.to_path_buf(), Arc::new(Mutex::new(copy)));
+            return Ok(local);
+        }
+        Ok(local)
     }
 
     fn read_dir(&self, path: &Path) -> io::Result<DirIter> {
@@ -243,7 +335,7 @@ impl Fs for ArchiveFs {
             Err(error) => error,
         };
         let archive = self.locate(path).ok_or(original)?;
-        self.roots.lock().insert(archive.clone());
+        self.roots.lock().entry(archive.clone()).or_insert(false);
         let catalog = self.catalog(&archive)?;
         let relative = path.strip_prefix(&archive).map_err(io::Error::other)?;
         if !relative.as_os_str().is_empty()
@@ -319,3 +411,4 @@ impl Fs for ArchiveFs {
 
 #[cfg(test)]
 mod tests;
+mod working;

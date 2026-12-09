@@ -36,6 +36,7 @@ actions!(
         DeleteFiles,
         DeletePermanently,
         RenameFile,
+        SaveArchiveChanges,
         /// Tab in the rename box: commits and renames the next item.
         RenameNext,
         /// Shift+Tab in the rename box: commits and renames the previous item.
@@ -59,6 +60,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-delete", DeletePermanently, root),
         KeyBinding::new("f2", RenameFile, root),
         KeyBinding::new("ctrl-shift-n", NewFolder, root),
+        KeyBinding::new("ctrl-s", SaveArchiveChanges, root),
         KeyBinding::new("ctrl-z", UndoFileOp, root),
         KeyBinding::new("ctrl-y", RedoFileOp, root),
         KeyBinding::new("ctrl-shift-z", RedoFileOp, root),
@@ -339,6 +341,13 @@ pub(crate) struct OpFollowUp {
 }
 
 impl OpFollowUp {
+    pub(super) fn archive_save(dest: PathBuf, job: Option<u64>) -> Self {
+        Self {
+            dest: Some(dest),
+            job,
+            ..Self::default()
+        }
+    }
     /// Follow-up for the permanent half of a delete split by [`Explorer::ask_no_recycle_bin`]:
     /// same folder and reselect, no "moved to Recycle Bin" notice.
     pub(crate) fn purge_part(follow: &Self) -> Self {
@@ -394,7 +403,7 @@ impl Running {
     }
 
     /// One more started.
-    const fn start(&mut self) {
+    pub(super) const fn start(&mut self) {
         self.count += 1;
     }
 
@@ -619,8 +628,13 @@ impl JobEnv {
 
     fn run_job(&self, op: &FileOp, progress: &Arc<OpProgress>) -> JobOutcome {
         if touches_archive(op, &*self.fs) {
-            let refused = std::io::Error::other(t!("error.archive_read_only").into_owned());
-            return (Err(refused.into()), None, false, None, None);
+            return (
+                super::archive_write::run(&*self.fs, op, progress),
+                None,
+                false,
+                None,
+                None,
+            );
         }
         if changes_share_list(op) {
             let refused = std::io::Error::other(t!("error.share_list").into_owned());
@@ -1248,13 +1262,24 @@ impl Explorer {
     }
 
     fn refuse_archive_write(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.display_path().is_some_and(|path| {
+            self.services.fs.is_archive_path(path) && !self.services.fs.archive_writable(path)
+        }) {
+            return false;
+        }
+        self.error = Some(t!("error.archive_read_only").into_owned());
+        cx.notify();
+        true
+    }
+
+    fn refuse_archive_history(&mut self, cx: &mut Context<Self>) -> bool {
         if !self
             .display_path()
             .is_some_and(|path| self.services.fs.is_archive_path(path))
         {
             return false;
         }
-        self.error = Some(t!("error.archive_read_only").into_owned());
+        self.error = Some(t!("undo.unsupported").into_owned());
         cx.notify();
         true
     }
@@ -1845,7 +1870,12 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         // Servers have no Recycle Bin: deleting there is permanent, so it always asks.
-        let recycle = recycle && !paths.iter().any(|p| arke_core::remote::is_remote(p));
+        let recycle = recycle
+            && !paths.iter().any(|p| {
+                arke_core::remote::is_remote(p)
+                    || p.parent()
+                        .is_some_and(|parent| self.services.fs.is_archive_path(parent))
+            });
         let follow = OpFollowUp {
             dest: self.current_path().map(PathBuf::from),
             deleted: reselect,
@@ -2650,12 +2680,18 @@ impl Explorer {
     /// Ctrl+Z: undoes the last file operation from any tab. Restored items in the current folder
     /// get selected.
     pub(super) fn undo_file_op(&mut self, _: &UndoFileOp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.refuse_archive_history(cx) {
+            return;
+        }
         let last = UndoHistory::last(cx).map(|e| e.id);
         self.undo_by_id(last, cx);
     }
 
     /// Ctrl+Y / Ctrl+Shift+Z: redoes the last undone file operation.
     pub(super) fn redo_file_op(&mut self, _: &RedoFileOp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.refuse_archive_history(cx) {
+            return;
+        }
         let last = RedoStack::last(cx).map(|e| e.id);
         self.redo_by_id(last, cx);
     }
@@ -2742,7 +2778,7 @@ impl Explorer {
     /// progress
     /// center and returns its id; `verb` is a locale key; `subject` is the first name and item
     /// count.
-    fn track_op(
+    pub(super) fn track_op(
         &mut self,
         verb: &'static str,
         subject: Option<(String, usize)>,
@@ -2996,11 +3032,6 @@ impl Explorer {
     }
 
     pub(crate) fn run_op(&mut self, op: FileOp, follow: OpFollowUp, cx: &mut Context<Self>) {
-        if touches_archive(&op, &*self.services.fs) {
-            self.error = Some(t!("error.archive_read_only").into_owned());
-            cx.notify();
-            return;
-        }
         let env = self.job_env(false, cx);
         let tx = self.events_tx.clone();
         self.running.start();
@@ -3157,14 +3188,16 @@ impl Explorer {
         let here = follow.dest.is_none() || follow.dest.as_deref() == self.current_path();
         // Servers and WSL folders send no change notifications (#804): relist to show what the
         // operation changed.
-        if self.current_path().is_some_and(sends_no_changes) {
+        if self
+            .current_path()
+            .is_some_and(|path| sends_no_changes(path) || self.services.fs.is_archive_path(path))
+        {
             self.reload(cx);
         }
-        if let Some(other) = follow
-            .touched
-            .clone()
-            .filter(|p| sends_no_changes(p) && Some(p.as_path()) != self.current_path())
-        {
+        if let Some(other) = follow.touched.clone().filter(|p| {
+            (sends_no_changes(p) || self.services.fs.is_archive_path(p))
+                && Some(p.as_path()) != self.current_path()
+        }) {
             cx.emit(super::ExplorerEvent::RemoteChanged(other));
         }
         // Copied or moved items: select them where they landed.

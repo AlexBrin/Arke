@@ -103,6 +103,37 @@ pub enum SizeItem {
 
 /// File system operations used by the directory service, search and previews.
 pub trait Fs: Send + Sync + 'static {
+    /// Возвращает физический путь открытого архива без обращения к диску
+    fn archive_root(&self, path: &Path) -> Option<PathBuf> {
+        let _ = path;
+        None
+    }
+    /// Проверяет сохранённые возможности записи без обращения к диску
+    fn archive_writable(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
+    /// Применяет изменения к открытому архиву в фоновом потоке
+    fn edit_archive(
+        &self,
+        archive: &Path,
+        edits: &[crate::archive::edit::Edit],
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> io::Result<()> {
+        let _ = (archive, edits, cancel, progress);
+        Err(crate::archive::edit::unsupported())
+    }
+    /// Записывает изменённые рабочие копии в архив в фоновом потоке
+    fn save_archive_changes(
+        &self,
+        path: &Path,
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> io::Result<usize> {
+        let _ = (path, cancel, progress);
+        Err(crate::archive::edit::unsupported())
+    }
     /// Проверяет, относится ли путь к открытому архиву, без обращения к диску
     fn is_archive_path(&self, path: &Path) -> bool {
         let _ = path;

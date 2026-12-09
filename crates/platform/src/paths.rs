@@ -134,6 +134,11 @@ pub fn thumbs_dir() -> Option<PathBuf> {
     local_file("thumbs")
 }
 
+/// Рабочие копии файлов из архивов, сохраняемые для восстановления после перезапуска
+pub fn archive_edits_dir() -> Option<PathBuf> {
+    local_dir().map(|dir| dir.join("ArchiveEdits"))
+}
+
 /// `%LOCALAPPDATA%\Arke\updates`: downloaded updates.
 pub fn updates_dir() -> Option<PathBuf> {
     local_file("updates")

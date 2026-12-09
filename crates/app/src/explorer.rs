@@ -25,6 +25,7 @@ mod menu;
 pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
 };
+mod archive_write;
 mod bar_layout;
 mod checks;
 mod cloud;

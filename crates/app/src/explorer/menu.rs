@@ -127,6 +127,7 @@ pub(crate) enum MenuCommand {
     DropDelete,
     DropCancel,
     Open,
+    SaveArchiveChanges,
     OpenInNewTab,
     /// Folder: open it in the other side of a split tab, splitting the tab when it isn't.
     OpenInSplit,
@@ -279,6 +280,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
     use MenuCommand as C;
     Some(match command {
         C::Open => Icon::Open,
+        C::SaveArchiveChanges => Icon::FtArchive,
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
         C::OpenInNewWindow | C::DropShortcut | C::NewShortcut => Icon::External,

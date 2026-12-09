@@ -394,7 +394,18 @@ impl Explorer {
             },
         );
         if in_archive {
-            archive_menu(entries);
+            let writable = self
+                .display_path()
+                .is_some_and(|path| self.services.fs.archive_writable(path));
+            archive_menu(entries, writable);
+            if writable {
+                entries.push(MenuEntry::Separator);
+                entries.push(item(
+                    lab("archive_save", t!("menu.save_archive_changes")),
+                    Some("Ctrl+S"),
+                    MenuCommand::SaveArchiveChanges,
+                ));
+            }
         }
         in_archive
     }
@@ -1188,41 +1199,61 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     hide_entries(kept, &[])
 }
 
-// Внутри архива доступны навигация, просмотр и копирование пути
-fn archive_menu(entries: &mut Vec<MenuEntry>) {
+// Команды записи показываются только для поддерживаемых ZIP
+fn archive_menu(entries: &mut Vec<MenuEntry>, writable: bool) {
     use MenuCommand as C;
     entries.retain_mut(|entry| match entry {
-        MenuEntry::Item(item) => matches!(
-            item.command,
-            C::Open
-                | C::OpenInNewTab
-                | C::OpenInSplit
-                | C::OpenInNewWindow
-                | C::CopyPath
-                | C::CopyRelativePath
-                | C::CopyAddress
-                | C::EditAddress
-                | C::Refresh
-                | C::ViewDetails
-                | C::ViewIcons
-                | C::ViewColumns
-                | C::ViewPhotos
-                | C::SortBy(_)
-                | C::SortDirection(_)
-        ),
+        MenuEntry::Item(item) => {
+            (writable && archive_writing_command(item.command))
+                || matches!(
+                    item.command,
+                    C::Open
+                        | C::OpenInNewTab
+                        | C::OpenInSplit
+                        | C::OpenInNewWindow
+                        | C::CopyPath
+                        | C::CopyRelativePath
+                        | C::CopyAddress
+                        | C::EditAddress
+                        | C::Refresh
+                        | C::ViewDetails
+                        | C::ViewIcons
+                        | C::ViewColumns
+                        | C::ViewPhotos
+                        | C::SortBy(_)
+                        | C::SortDirection(_)
+                )
+        }
         MenuEntry::Submenu {
             children, shell, ..
         } => {
             if *shell {
                 return false;
             }
-            archive_menu(children);
+            archive_menu(children, writable);
             !children.is_empty()
         }
-        MenuEntry::Actions(_) => false,
+        MenuEntry::Actions(items) => {
+            items.retain(|item| writable && archive_writing_command(item.command));
+            !items.is_empty()
+        }
         MenuEntry::Separator => true,
     });
     *entries = hide_entries(std::mem::take(entries), &[]);
+}
+
+fn archive_writing_command(command: MenuCommand) -> bool {
+    matches!(
+        command,
+        MenuCommand::Paste
+            | MenuCommand::Rename
+            | MenuCommand::Delete
+            | MenuCommand::DeleteForever
+            | MenuCommand::NewFolder
+            | MenuCommand::NewTextFile
+            | MenuCommand::NewFolderIn
+            | MenuCommand::NewFileIn
+    )
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).

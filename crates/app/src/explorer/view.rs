@@ -391,6 +391,7 @@ impl Explorer {
             .on_action(cx.listener(Self::rename_next))
             .on_action(cx.listener(Self::rename_prev))
             .on_action(cx.listener(Self::new_folder))
+            .on_action(cx.listener(Self::save_archive_changes))
             .map(|d| Self::view_actions(d, cx))
             .on_action(cx.listener(Self::copy_to_peer))
             .on_action(cx.listener(Self::move_to_peer))

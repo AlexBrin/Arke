@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub mod browse;
 #[cfg(windows)]
 mod bsdtar;
+pub mod edit;
 #[cfg(windows)]
 mod libarchive;
 mod sevenz;

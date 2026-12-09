@@ -508,10 +508,13 @@ fn app_main(mut args: Args) {
         let remotes = remote_shell::start(&store, cx);
         let services = Services {
             fs: Arc::new(arke_remote::RoutingFs::new(
-                Arc::new(arke_core::archive::browse::ArchiveFs::new(
-                    Arc::new(RealFs),
-                    Arc::new(|bytes| shell::Shell::decode_ansi(&SystemShell, bytes)),
-                )),
+                Arc::new(
+                    arke_core::archive::browse::ArchiveFs::new(
+                        Arc::new(RealFs),
+                        Arc::new(|bytes| shell::Shell::decode_ansi(&SystemShell, bytes)),
+                    )
+                    .with_recovery_dir(arke_platform::paths::archive_edits_dir()),
+                ),
                 Arc::clone(&remotes),
             )),
             shell: Arc::new(remote_shell::RemoteShell::new(

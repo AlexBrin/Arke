@@ -264,8 +264,8 @@ mod icon_wire {
     }
 }
 
-/// File operations. On Windows these all go through `IFileOperation`, the same copy engine,
-/// progress and conflict dialogs as Explorer.
+/// Файловые операции, для обычных путей Windows используется IFileOperation
+/// Виртуальные пути архивов обрабатываются приложением до вызова системного адаптера
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileOp {
     /// Copies `sources` into `dest`.

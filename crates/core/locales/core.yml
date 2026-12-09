@@ -1,4 +1,26 @@
 _version: 2
+archive.write_unsupported:
+  en: "Editing supports ordinary unencrypted ZIP archives only"
+  zh-TW: "僅支援編輯一般未加密 ZIP 封存檔"
+  zh-CN: "仅支持编辑普通未加密 ZIP 压缩文件"
+  de: "Nur normale unverschlüsselte ZIP-Archive können bearbeitet werden"
+  es: "Solo se pueden editar archivos ZIP normales sin cifrar"
+  pt-BR: "Somente arquivos ZIP comuns sem criptografia podem ser editados"
+  ja: "通常の暗号化されていない ZIP 書庫のみ編集できます"
+  ru: "Редактирование доступно только для обычных ZIP без шифрования"
+  fr: "Seules les archives ZIP ordinaires non chiffrées peuvent être modifiées"
+  ko: "암호화되지 않은 일반 ZIP 파일만 편집할 수 있습니다"
+archive.edit_cancelled:
+  en: "Archive update cancelled"
+  zh-TW: "已取消更新封存檔"
+  zh-CN: "已取消更新压缩文件"
+  de: "Archivaktualisierung abgebrochen"
+  es: "Actualización del archivo cancelada"
+  pt-BR: "Atualização do arquivo cancelada"
+  ja: "書庫の更新をキャンセルしました"
+  ru: "Обновление архива отменено"
+  fr: "Mise à jour de l’archive annulée"
+  ko: "압축 파일 업데이트가 취소되었습니다"
 archive.ambiguous_path:
   en: "The archive contains conflicting file paths"
   zh-TW: "封存檔包含互相衝突的檔案路徑"

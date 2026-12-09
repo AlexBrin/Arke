@@ -33,6 +33,29 @@ fn unsupported() -> io::Error {
 }
 
 impl Fs for RoutingFs {
+    fn archive_root(&self, path: &Path) -> Option<std::path::PathBuf> {
+        self.local.archive_root(path)
+    }
+    fn archive_writable(&self, path: &Path) -> bool {
+        self.local.archive_writable(path)
+    }
+    fn edit_archive(
+        &self,
+        archive: &Path,
+        edits: &[arke_core::archive::edit::Edit],
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> io::Result<()> {
+        self.local.edit_archive(archive, edits, cancel, progress)
+    }
+    fn save_archive_changes(
+        &self,
+        path: &Path,
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> io::Result<usize> {
+        self.local.save_archive_changes(path, cancel, progress)
+    }
     fn is_archive_path(&self, path: &Path) -> bool {
         RemoteUrl::from_path(path).is_none() && self.local.is_archive_path(path)
     }
