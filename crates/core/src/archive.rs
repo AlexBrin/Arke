@@ -25,6 +25,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub mod browse;
 #[cfg(windows)]
 mod bsdtar;
 #[cfg(windows)]
@@ -499,6 +500,8 @@ pub struct ExtractSummary {
 
 /// Callbacks and cancellation for [`extract`].
 pub struct ExtractOptions<'a> {
+    /// Единственный относительный путь для извлечения, `None` извлекает весь архив
+    pub only: Option<&'a Path>,
     /// Set from another thread to stop as soon as possible.
     pub cancel: &'a AtomicBool,
     /// Called periodically from the extracting thread.
@@ -1343,6 +1346,12 @@ fn copy_entry(
         if n == 0 {
             break;
         }
+        if opts.only.is_some() && written.saturating_add(n as u64) > browse::MAX_FILE_SIZE {
+            return Err(ArchiveError::Read {
+                path: path.to_path_buf(),
+                source: io::Error::other(t!("io.too_large").into_owned()),
+            });
+        }
         out.write_all(&buf[..n])
             .map_err(|source| ArchiveError::Write {
                 path: path.to_path_buf(),
@@ -1431,15 +1440,24 @@ fn extract_zip(
     // A password-protected entry: ask for the password instead of calling the archive damaged
     // (#282), and check it against every such entry (each has its own check value, read without
     // decoding anything) before anything is written, so a mixed archive isn't left half extracted.
-    if entries.iter().any(|e| e.encrypted) {
+    let selected = |entry: &ZipEntryInfo| {
+        opts.only
+            .is_none_or(|only| entry.rel.as_deref() == Some(only))
+    };
+    if entries.iter().any(|e| e.encrypted && selected(e)) {
         let password = opts.password.ok_or(ArchiveError::Encrypted)?;
-        for (i, entry) in entries.iter().enumerate().filter(|(_, e)| e.encrypted) {
+        for (i, entry) in entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.encrypted && selected(e))
+        {
             zip.by_index_decrypt(i, password.as_bytes())
                 .map_err(|source| zip_error(source, true, entry.method))?;
         }
     }
     (opts.progress)(progress);
-    let workers = zip_parallel::workers(&entries, opts.workers);
+    let workers =
+        zip_parallel::workers(&entries, if opts.only.is_some() { 1 } else { opts.workers });
     if workers > 1 {
         return zip_parallel::extract(zip, &reopen, &entries, dest, opts, progress, workers);
     }
@@ -1448,6 +1466,12 @@ fn extract_zip(
         if cancelled(opts) {
             summary.cancelled = true;
             return Ok(summary);
+        }
+        if opts
+            .only
+            .is_some_and(|only| info.rel.as_deref() != Some(only))
+        {
+            continue;
         }
         let mut on_bytes = |n: u64| {
             progress.done = progress.done.saturating_add(n);
@@ -1601,6 +1625,9 @@ fn extract_tar_with_counter(
             summary.skipped_unsafe += 1;
             continue;
         };
+        if opts.only.is_some_and(|only| only != rel) {
+            continue;
+        }
         let target = dest.join(&rel);
         match entry.header().entry_type() {
             tar::EntryType::Directory => {
@@ -1700,6 +1727,7 @@ mod tests {
         progress: &'a (dyn Fn(ExtractProgress) + Sync),
     ) -> ExtractOptions<'a> {
         ExtractOptions {
+            only: None,
             cancel,
             progress,
             decode_legacy: &fake_big5,

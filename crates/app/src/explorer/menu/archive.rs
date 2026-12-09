@@ -177,6 +177,7 @@ impl Explorer {
                     &dest,
                     kind,
                     &ExtractOptions {
+                        only: None,
                         cancel: &ops.cancel,
                         progress,
                         decode_legacy: &decode,

@@ -316,16 +316,14 @@ impl Explorer {
             entries =
                 crate::menu_order::arrange(entries, ranks, order_slot, || MenuEntry::Separator);
         }
-        let entries = hide_entries(entries, &hidden);
+        let mut entries = hide_entries(entries, &hidden);
         let on_server = targets.first().map_or_else(
             || self.on_remote(),
             |(p, _)| arke_core::remote::is_remote(p),
         );
-        let mut entries = if on_server {
-            remote_menu(entries)
-        } else {
-            entries
-        };
+        if on_server {
+            entries = remote_menu(entries);
+        }
         // Opened from the pane row's "⋯" with Sort folded into it (#474): its choices come along.
         // The background menu has them anyway.
         // The background menu has "Sort by" anyway, and while searching there is no Sort.
@@ -342,12 +340,13 @@ impl Explorer {
         if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
             add_rows(&mut entries, self.dual_toggle_items());
         }
+        let in_archive = self.filter_archive_menu(&targets, &mut entries);
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets);
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
         // A server's "New" has Arke's own rows only, and keeps them.
-        menu.new_list = new_list.filter(|_| !on_server);
+        menu.new_list = new_list.filter(|_| !on_server && !in_archive);
         menu.shell_slot = menu
             .entries
             .iter()
@@ -377,6 +376,27 @@ impl Explorer {
             menu.refresh_inline();
         }
         menu
+    }
+
+    fn filter_archive_menu(
+        &self,
+        targets: &[(PathBuf, bool)],
+        entries: &mut Vec<MenuEntry>,
+    ) -> bool {
+        let in_archive = targets.first().map_or_else(
+            || {
+                self.display_path()
+                    .is_some_and(|path| self.services.fs.is_archive_path(path))
+            },
+            |(path, _)| {
+                path.parent()
+                    .is_some_and(|parent| self.services.fs.is_archive_path(parent))
+            },
+        );
+        if in_archive {
+            archive_menu(entries);
+        }
+        in_archive
     }
 
     /// Shows `menu`, opened in `window`: its levels open in windows of their own owned by it
@@ -1166,6 +1186,43 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
         })
         .collect();
     hide_entries(kept, &[])
+}
+
+// Внутри архива доступны навигация, просмотр и копирование пути
+fn archive_menu(entries: &mut Vec<MenuEntry>) {
+    use MenuCommand as C;
+    entries.retain_mut(|entry| match entry {
+        MenuEntry::Item(item) => matches!(
+            item.command,
+            C::Open
+                | C::OpenInNewTab
+                | C::OpenInSplit
+                | C::OpenInNewWindow
+                | C::CopyPath
+                | C::CopyRelativePath
+                | C::CopyAddress
+                | C::EditAddress
+                | C::Refresh
+                | C::ViewDetails
+                | C::ViewIcons
+                | C::ViewColumns
+                | C::ViewPhotos
+                | C::SortBy(_)
+                | C::SortDirection(_)
+        ),
+        MenuEntry::Submenu {
+            children, shell, ..
+        } => {
+            if *shell {
+                return false;
+            }
+            archive_menu(children);
+            !children.is_empty()
+        }
+        MenuEntry::Actions(_) => false,
+        MenuEntry::Separator => true,
+    });
+    *entries = hide_entries(std::mem::take(entries), &[]);
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).

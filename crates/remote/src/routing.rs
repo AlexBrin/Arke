@@ -33,6 +33,16 @@ fn unsupported() -> io::Error {
 }
 
 impl Fs for RoutingFs {
+    fn is_archive_path(&self, path: &Path) -> bool {
+        RemoteUrl::from_path(path).is_none() && self.local.is_archive_path(path)
+    }
+
+    fn local_path(&self, path: &Path) -> io::Result<std::path::PathBuf> {
+        if RemoteUrl::from_path(path).is_some() {
+            return Ok(path.to_path_buf());
+        }
+        self.local.local_path(path)
+    }
     fn read_dir(&self, path: &Path) -> io::Result<DirIter> {
         match RemoteUrl::from_path(path) {
             Some(url) => {

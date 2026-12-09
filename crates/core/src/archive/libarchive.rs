@@ -457,6 +457,9 @@ pub(super) fn extract(
             continue;
         };
         let target = dest.join(&rel);
+        if opts.only.is_some_and(|only| only != rel) {
+            continue;
+        }
         match header.kind {
             EntryType::Dir => {
                 fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {

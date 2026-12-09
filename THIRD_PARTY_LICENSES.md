@@ -7,7 +7,7 @@ design references and other third-party material are in `THIRD_PARTY_NOTICES.md`
 
 ## Overview
 
-- Apache License 2.0: 326
+- Apache License 2.0: 327
 - MIT License: 72
 - Unicode License v3: 25
 - ISC License: 22
@@ -4679,6 +4679,7 @@ Used by:
 - stable_deref_trait 1.2.1 (https://github.com/storyyeller/stable_deref_trait)
 - svgtypes 0.16.2 (https://github.com/linebender/svgtypes)
 - tar 0.4.46 (https://github.com/composefs/tar-rs)
+- tempfile 3.27.0 (https://github.com/Stebalien/tempfile)
 - ttf-parser 0.25.1 (https://github.com/harfbuzz/ttf-parser)
 - unicase 2.10.0 (https://github.com/seanmonstar/unicase)
 - unicode-bidi-mirroring 0.4.0 (https://github.com/RazrFalcon/unicode-bidi-mirroring)

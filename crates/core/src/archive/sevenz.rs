@@ -118,6 +118,10 @@ pub(super) fn extract(
             return Ok(EntryDecision::Continue);
         };
         let target = dest.join(&rel);
+        if opts.only.is_some_and(|only| only != rel) {
+            progress.done = progress.done.saturating_add(entry.size);
+            return Ok(EntryDecision::Continue);
+        }
         if entry.is_directory {
             if let Err(source) = fs::create_dir_all(&target) {
                 failure = Some(ArchiveError::Create {

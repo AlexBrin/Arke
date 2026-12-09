@@ -618,6 +618,10 @@ impl JobEnv {
     }
 
     fn run_job(&self, op: &FileOp, progress: &Arc<OpProgress>) -> JobOutcome {
+        if touches_archive(op, &*self.fs) {
+            let refused = std::io::Error::other(t!("error.archive_read_only").into_owned());
+            return (Err(refused.into()), None, false, None, None);
+        }
         if changes_share_list(op) {
             let refused = std::io::Error::other(t!("error.share_list").into_owned());
             return (Err(refused.into()), None, false, None, None);
@@ -1074,6 +1078,25 @@ fn op_paths(op: &FileOp) -> Vec<PathBuf> {
     }
 }
 
+// Корень архива остаётся обычным файлом в родительской папке
+fn touches_archive(op: &FileOp, fs: &dyn arke_core::Fs) -> bool {
+    let inside = |path: &Path| {
+        path.parent()
+            .is_some_and(|parent| fs.is_archive_path(parent))
+    };
+    match op {
+        FileOp::Copy { sources, dest } | FileOp::Move { sources, dest } => {
+            fs.is_archive_path(dest) || sources.iter().any(|path| inside(path))
+        }
+        FileOp::Delete { paths, .. } => paths.iter().any(|path| inside(path)),
+        FileOp::Rename { path, .. } => inside(path),
+        FileOp::RenameMany { items } => items.iter().any(|(path, _)| inside(path)),
+        FileOp::NewFolder { parent, .. } | FileOp::NewFile { parent, .. } => {
+            fs.is_archive_path(parent)
+        }
+    }
+}
+
 /// Which copy belongs to which source. The copy engine reports the top-level copies in the order
 /// it was given the sources, so when the counts match they pair up in order (this also covers
 /// "x - Copy" renames); otherwise by name. `None`: no copy found.
@@ -1224,6 +1247,18 @@ impl Explorer {
         self.put_on_clipboard(false, cx);
     }
 
+    fn refuse_archive_write(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self
+            .display_path()
+            .is_some_and(|path| self.services.fs.is_archive_path(path))
+        {
+            return false;
+        }
+        self.error = Some(t!("error.archive_read_only").into_owned());
+        cx.notify();
+        true
+    }
+
     pub(super) fn cut_files(&mut self, _: &CutFiles, _: &mut Window, cx: &mut Context<Self>) {
         self.put_on_clipboard(true, cx);
     }
@@ -1231,6 +1266,14 @@ impl Explorer {
     /// Puts the selected files on the clipboard, to be moved (`cut`) or copied.
     pub(super) fn put_on_clipboard(&mut self, cut: bool, cx: &mut Context<Self>) {
         let targets = self.selected_targets();
+        if targets.iter().any(|(path, _)| {
+            path.parent()
+                .is_some_and(|parent| self.services.fs.is_archive_path(parent))
+        }) {
+            self.error = Some(t!("error.archive_read_only").into_owned());
+            cx.notify();
+            return;
+        }
         if targets.is_empty() {
             return;
         }
@@ -1342,6 +1385,13 @@ impl Explorer {
     }
 
     pub(super) fn paste_files(&mut self, _: &PasteFiles, _: &mut Window, cx: &mut Context<Self>) {
+        if self.refuse_archive_write(cx) {
+            return;
+        }
+        self.paste_into_current(cx);
+    }
+
+    fn paste_into_current(&mut self, cx: &mut Context<Self>) {
         let Some(dest) = self.current_path().map(PathBuf::from) else {
             return;
         };
@@ -1756,6 +1806,9 @@ impl Explorer {
     }
 
     fn delete(&mut self, recycle: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.refuse_archive_write(cx) {
+            return;
+        }
         let targets = self.selected_targets();
         if targets.is_empty() {
             return;
@@ -1917,6 +1970,9 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.refuse_archive_write(cx) {
+            return;
+        }
         let Some(entry) = self
             .view()
             .and_then(|v| v.iter().find(|e| e.name == name).cloned())
@@ -2279,6 +2335,9 @@ impl Explorer {
     }
 
     pub(super) fn new_folder(&mut self, _: &NewFolder, _: &mut Window, cx: &mut Context<Self>) {
+        if self.refuse_archive_write(cx) {
+            return;
+        }
         self.create_new(NewItem::Folder, None, cx);
     }
 
@@ -2937,6 +2996,11 @@ impl Explorer {
     }
 
     pub(crate) fn run_op(&mut self, op: FileOp, follow: OpFollowUp, cx: &mut Context<Self>) {
+        if touches_archive(&op, &*self.services.fs) {
+            self.error = Some(t!("error.archive_read_only").into_owned());
+            cx.notify();
+            return;
+        }
         let env = self.job_env(false, cx);
         let tx = self.events_tx.clone();
         self.running.start();
@@ -3249,6 +3313,59 @@ fn undo_subject(undo: &Undo) -> Option<(String, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Запрещаем изменение содержимого, сохраняя операции с самим архивом снаружи
+    #[test]
+    fn archive_operations_do_not_reach_the_shell() {
+        use arke_core::Fs as _;
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("files.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        writer
+            .start_file("one.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.finish().unwrap();
+        let fs = arke_core::archive::browse::ArchiveFs::new(
+            Arc::new(arke_core::RealFs),
+            Arc::new(|raw| String::from_utf8_lossy(raw).into_owned()),
+        );
+        assert!(fs.read_dir(&archive).is_ok());
+        assert!(touches_archive(
+            &FileOp::Delete {
+                paths: vec![archive.join("one.txt")],
+                recycle: true
+            },
+            &fs
+        ));
+        assert!(touches_archive(
+            &FileOp::Copy {
+                sources: vec![temp.path().join("source.txt")],
+                dest: archive.clone()
+            },
+            &fs
+        ));
+        assert!(touches_archive(
+            &FileOp::Copy {
+                sources: vec![archive.join("one.txt")],
+                dest: temp.path().to_path_buf()
+            },
+            &fs
+        ));
+        assert!(!touches_archive(
+            &FileOp::Delete {
+                paths: vec![archive.clone()],
+                recycle: true
+            },
+            &fs
+        ));
+        assert!(!touches_archive(
+            &FileOp::Copy {
+                sources: vec![archive],
+                dest: temp.path().to_path_buf()
+            },
+            &fs
+        ));
+    }
 
     #[test]
     fn the_recycle_bin_is_asked_about_once_per_drive() {

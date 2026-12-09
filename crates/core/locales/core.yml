@@ -1,4 +1,26 @@
 _version: 2
+archive.ambiguous_path:
+  en: "The archive contains conflicting file paths"
+  zh-TW: "封存檔包含互相衝突的檔案路徑"
+  zh-CN: "压缩文件包含冲突的文件路径"
+  de: "Das Archiv enthält widersprüchliche Dateipfade"
+  es: "El archivo comprimido contiene rutas de archivo en conflicto"
+  pt-BR: "O arquivo compactado contém caminhos de arquivo conflitantes"
+  ja: "書庫内のファイルパスが競合しています"
+  ru: "В архиве обнаружены конфликтующие пути файлов"
+  fr: "L’archive contient des chemins de fichiers en conflit"
+  ko: "압축 파일에 충돌하는 파일 경로가 있습니다"
+archive.changed:
+  en: "The archive changed while reading, refresh to open it again"
+  zh-TW: "讀取時封存檔已變更，請重新整理後再開啟"
+  zh-CN: "读取时压缩文件已更改，请刷新后重新打开"
+  de: "Das Archiv wurde beim Lesen geändert, bitte aktualisieren"
+  es: "El archivo comprimido cambió durante la lectura, actualiza para abrirlo de nuevo"
+  pt-BR: "O arquivo compactado mudou durante a leitura, atualize para abri-lo novamente"
+  ja: "読み取り中に書庫が変更されました。更新して開き直してください"
+  ru: "Архив изменился во время чтения, обновите список для повторного открытия"
+  fr: "L’archive a changé pendant la lecture, actualisez pour la rouvrir"
+  ko: "읽는 동안 압축 파일이 변경되었습니다. 새로 고침 후 다시 여세요"
 # ─── Type column (format::type_label)
 type.folder:
   en: Folder

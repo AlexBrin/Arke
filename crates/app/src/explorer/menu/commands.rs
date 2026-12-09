@@ -335,7 +335,9 @@ impl Explorer {
     }
 
     fn open_targets(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        if let [(path, true)] = targets {
+        if let [(path, is_dir)] = targets
+            && (*is_dir || self.browsable_archive(path))
+        {
             self.navigate(path.clone(), arke_core::NavKind::New, cx);
             return;
         }

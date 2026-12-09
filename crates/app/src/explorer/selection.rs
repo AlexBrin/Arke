@@ -620,11 +620,21 @@ impl Explorer {
         if self.hold_open_for_rename(&path, is_dir) {
             return;
         }
-        if is_dir {
+        if is_dir || self.browsable_archive(&path) {
             self.navigate(path, NavKind::New, cx);
         } else {
             self.open_file(path, cx);
         }
+    }
+
+    pub(super) fn browsable_archive(&self, path: &Path) -> bool {
+        !arke_core::remote::is_remote(path)
+            && !path
+                .parent()
+                .is_some_and(|parent| self.services.fs.is_archive_path(parent))
+            && path.file_name().is_some_and(|name| {
+                arke_core::archive::archive_kind(&name.to_string_lossy()).is_some()
+            })
     }
 
     /// Opens with the default app, in this view's sort order (Photos steps through the folder in
@@ -636,23 +646,34 @@ impl Explorer {
         // Opened files rank first among same-name results in "This PC" search.
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.services.shell);
+        let fs = Arc::clone(&self.services.fs);
         let tx = self.events_tx.clone();
         let shortcut = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
         let sort = self.sort;
         spawn_thread("shell-open", move || {
+            let local = match fs.local_path(&path) {
+                Ok(local) => local,
+                Err(error) => {
+                    let _ = tx.send(AppEvent::OpenFailed {
+                        path,
+                        error: error.into(),
+                    });
+                    return;
+                }
+            };
             if shortcut && let Some((target, true)) = shell.shortcut_target(&path) {
                 let _ = tx.send(AppEvent::OpenFolder(target));
                 return;
             }
-            if shell.opens_with_arke(&path) {
+            if shell.opens_with_arke(&local) {
                 log::info!("{} opens with Arke: not handed to Windows", path.display());
                 let error = crate::shell::ShellError::OpensWithArke;
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
                 return;
             }
-            if let Err(error) = shell.open(&path, Some(sort)) {
+            if let Err(error) = shell.open(&local, Some(sort)) {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
             }
         });
@@ -663,6 +684,15 @@ impl Explorer {
     /// window. Shortcuts open one by one (one to a folder opens it in Arke). A single file
     /// takes [`Self::open_file`]'s way.
     pub(in crate::explorer) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
+        if paths
+            .iter()
+            .any(|path| self.services.fs.is_archive_path(path))
+        {
+            for path in paths {
+                self.open_file(path, cx);
+            }
+            return;
+        }
         if paths.len() < 2 {
             if let Some(path) = paths.pop() {
                 self.open_file(path, cx);

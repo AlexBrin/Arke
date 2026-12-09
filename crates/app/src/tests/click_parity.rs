@@ -37,6 +37,33 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>, modifiers: Modifiers, cl
     cx.run_until_parked();
 }
 
+// Двойной клик по архиву использует навигацию, а не системное приложение
+#[gpui::test]
+fn double_click_archive_navigates_and_up_selects_archive(cx: &mut TestAppContext) {
+    single_click(false, cx);
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\archives", vec![file("files.zip", 100)]);
+    fs.insert_dir(r"C:\archives\files.zip", vec![dir("nested")]);
+    fs.insert_dir(r"C:\archives\files.zip\nested", vec![file("one.txt", 3)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\archives");
+    wait_until(cx, &view, "load", loaded(r"C:\archives"));
+    cx.run_until_parked();
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    let at = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
+    click(cx, at, Modifiers::none(), 1);
+    click(cx, at, Modifiers::none(), 2);
+    wait_until(cx, &view, "archive", loaded(r"C:\archives\files.zip"));
+    cx.simulate_keystrokes("down enter");
+    wait_until(cx, &view, "nested", loaded(r"C:\archives\files.zip\nested"));
+    cx.simulate_keystrokes("alt-up");
+    wait_until(cx, &view, "archive again", loaded(r"C:\archives\files.zip"));
+    cx.simulate_keystrokes("alt-up");
+    wait_until(cx, &view, "parent", loaded(r"C:\archives"));
+    assert!(view.update(cx, |v, _| v.selection.contains("files.zip")));
+    assert!(shell.opened.lock().is_empty());
+}
+
 #[test]
 fn only_even_counts_from_two_are_double_clicks() {
     let table = [

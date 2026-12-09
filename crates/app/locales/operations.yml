@@ -1,4 +1,15 @@
 _version: 2
+error.archive_read_only:
+  en: "Archives are read-only in this version"
+  zh-TW: "此版本僅支援唯讀瀏覽封存檔"
+  zh-CN: "此版本仅支持只读浏览压缩文件"
+  de: "Archive können in dieser Version nur gelesen werden"
+  es: "Los archivos comprimidos son de solo lectura en esta versión"
+  pt-BR: "Os arquivos compactados são somente leitura nesta versão"
+  ja: "このバージョンでは書庫は読み取り専用です"
+  ru: "В этой версии архивы доступны только для чтения"
+  fr: "Les archives sont en lecture seule dans cette version"
+  ko: "이 버전에서는 압축 파일을 읽기만 할 수 있습니다"
 # UI text: file operations (copy, move, delete, the Recycle Bin, archives, conflicts, failures,
 # notices, the Shelf, drives). The UI text is split by topic over the files of this folder;
 # rust-i18n reads them all. To add a language, add a line under each key in every file

@@ -473,7 +473,11 @@ impl Job {
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
                 // A file (a path typed or pasted in full): the UI opens it instead.
-                if kind == FailKind::Other && server.is_none() && self.is_file(path) {
+                if kind == FailKind::Other
+                    && server.is_none()
+                    && !self.fs.is_archive_path(path)
+                    && self.is_file(path)
+                {
                     self.found_file(path.to_path_buf());
                 } else {
                     self.fail(path.to_path_buf(), error, kind);
@@ -534,7 +538,8 @@ impl Job {
         }
         // A server's share list can't be watched (F5 relists it).
         let opts = ListOptions {
-            watch: opts.watch && !shares,
+            watch: opts.watch && !shares && !self.fs.is_archive_path(&path),
+            follow_shortcut: opts.follow_shortcut && !self.fs.is_archive_path(&path),
             ..opts
         };
 

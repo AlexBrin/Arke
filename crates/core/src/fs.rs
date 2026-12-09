@@ -103,6 +103,15 @@ pub enum SizeItem {
 
 /// File system operations used by the directory service, search and previews.
 pub trait Fs: Send + Sync + 'static {
+    /// Проверяет, относится ли путь к открытому архиву, без обращения к диску
+    fn is_archive_path(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
+    /// Возвращает локальную копию файла для внешнего приложения, выполняется в фоне
+    fn local_path(&self, path: &Path) -> io::Result<PathBuf> {
+        Ok(path.to_path_buf())
+    }
     /// Starts listing. The iterator is consumed on a background thread.
     fn read_dir(&self, path: &Path) -> io::Result<DirIter>;
     /// Stats a single entry without following symlinks.
