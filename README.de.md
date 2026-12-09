@@ -213,6 +213,15 @@ cargo nextest run --workspace  # tests
 [CONTRIBUTING.md](CONTRIBUTING.md) enthält die Konventionen und den Release-Prozess,
 [docs/architecture.md](docs/architecture.md) den Aufbau des Codes (beide auf Englisch).
 
+## Code-Signing-Richtlinie
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/) (kostenlose Code-Signierung von SignPath.io, Zertifikat
+ausgestellt von der SignPath Foundation). Commits, Review und Freigabe:
+[Koimsurai](https://github.com/Koimsurai). Signiert werden nur exe-Dateien, die der Release-Workflow
+dieses Repositorys auf GitHub Actions aus einem getaggten Commit baut, und jede Version wird vor dem
+Signieren von Hand freigegeben.
+
 ## Datenschutz
 
 Arke erhebt oder sendet keine Daten über Sie oder Ihre Dateien. Es geht nur online, um auf GitHub
