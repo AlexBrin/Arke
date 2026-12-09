@@ -202,6 +202,14 @@ cargo nextest run --workspace  # tests
 [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions and the release process,
 [docs/architecture.md](docs/architecture.md) how the code is laid out.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). Committers, reviewers and approvers:
+[Koimsurai](https://github.com/Koimsurai). Only exes built by this repository's release workflow on
+GitHub Actions from a tagged commit are signed, and each release is approved by hand before it is
+signed.
+
 ## Privacy
 
 Arke doesn't collect or send any data about you or your files. It goes online only to check GitHub for

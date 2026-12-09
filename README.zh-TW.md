@@ -184,6 +184,11 @@ cargo nextest run --workspace  # 測試
 
 開發慣例與發版流程見 [CONTRIBUTING.md](CONTRIBUTING.md)，程式架構見 [docs/architecture.md](docs/architecture.md)（皆為英文）。
 
+## 程式碼簽章政策
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/)（由 SignPath.io 免費提供程式碼簽章，憑證由 SignPath Foundation 核發）。提交、審查與核准：[Koimsurai](https://github.com/Koimsurai)。只有本 repo 的 GitHub Actions 發版流程從 tag 建置出的 exe 會被簽章，而且每個版本簽章前都經過人工核准。
+
 ## 隱私
 
 Arke 不會收集或傳送任何關於你或你的檔案的資料。它只會在這些時候連網：到 GitHub 檢查新版本（可以關閉）、下載新版，以及連到你自己開啟的網路位置（[詳細說明](docs/system-changes.md#network-access)，英文）。

@@ -207,6 +207,11 @@ cargo nextest run --workspace  # tests
 규칙과 릴리스 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)(영어)에, 코드 구성은
 [docs/architecture.md](docs/architecture.md)(영어)에 있습니다.
 
+## 코드 서명 정책
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/) (SignPath.io가 무료 코드 서명을 제공하고, 인증서는 SignPath Foundation이 발급합니다). 커밋, 리뷰, 승인: [Koimsurai](https://github.com/Koimsurai). 이 저장소의 GitHub Actions 릴리스 워크플로가 태그된 커밋에서 빌드한 exe만 서명되며, 모든 릴리스는 서명 전에 직접 승인합니다.
+
 ## 개인정보 보호
 
 Arke는 사용자나 사용자의 파일에 관한 어떤 데이터도 수집하거나 전송하지 않습니다. 온라인에 연결하는
