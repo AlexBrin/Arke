@@ -37,7 +37,7 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>, modifiers: Modifiers, cl
     cx.run_until_parked();
 }
 
-// Двойной клик по архиву использует навигацию, а не системное приложение
+// Double-clicking an archive navigates into it instead of launching the default application
 #[gpui::test]
 fn double_click_archive_navigates_and_up_selects_archive(cx: &mut TestAppContext) {
     single_click(false, cx);

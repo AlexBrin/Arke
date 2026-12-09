@@ -1,4 +1,4 @@
-//! Запись ZIP через проверенный временный файл с сохранением исходника при ошибке
+//! Update ZIPs through a validated temporary file, preserving the original on failure
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
@@ -14,45 +14,45 @@ use zip::write::SimpleFileOptions;
 
 mod lock;
 
-/// Версия содержимого записи, которую пользователь открыл для редактирования
+/// The content version of an entry opened for editing
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Version {
-    /// Контрольная сумма из каталога ZIP
+    /// Checksum from the ZIP directory
     pub crc: u32,
-    /// Размер распакованных данных
+    /// Uncompressed size
     pub size: u64,
 }
 
-/// Изменение относительного пути внутри архива
+/// A change to a relative path inside an archive
 #[derive(Clone, Debug)]
 pub enum Edit {
-    /// Добавляет локальный файл или дерево без замены существующих файлов
+    /// Adds a local file or tree without replacing existing files
     Add {
-        /// Путь внутри ZIP
+        /// Path inside the ZIP
         path: PathBuf,
-        /// Локальный источник
+        /// Local source
         source: PathBuf,
     },
-    /// Удаляет запись и её дочерние записи
+    /// Deletes an entry and its descendants
     Delete(PathBuf),
-    /// Переименовывает запись и её дочерние записи
+    /// Renames an entry and its descendants
     Rename {
-        /// Старый путь
+        /// Old path
         from: PathBuf,
-        /// Новый путь
+        /// New path
         to: PathBuf,
     },
-    /// Создаёт каталог
+    /// Creates a directory
     Directory(PathBuf),
-    /// Создаёт пустой файл
+    /// Creates an empty file
     Empty(PathBuf),
-    /// Возвращает правку внешнего редактора, если исходная запись не изменилась
+    /// Saves an external edit if the original entry has not changed
     Replace {
-        /// Путь внутри ZIP
+        /// Path inside the ZIP
         path: PathBuf,
-        /// Локальная рабочая копия
+        /// Local working copy
         source: PathBuf,
-        /// Версия при открытии
+        /// Version when opened
         expected: Version,
     },
 }
@@ -60,7 +60,7 @@ pub enum Edit {
 type WriterLocks = Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>;
 static WRITERS: OnceLock<WriterLocks> = OnceLock::new();
 
-/// Сообщение для форматов, которые текущий writer не может сохранить без потерь
+/// Error for formats the current writer cannot preserve safely
 pub fn unsupported() -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
@@ -68,12 +68,12 @@ pub fn unsupported() -> io::Error {
     )
 }
 
-/// Сообщение о конфликте с изменившимся исходником
+/// Error for a conflict with a modified original
 pub fn conflict() -> io::Error {
     io::Error::other(t!("archive.changed").into_owned())
 }
 
-/// Вычисляет хеш содержимого, не полагаясь только на размер и время записи
+/// Hashes file contents instead of relying only on size and modification time
 pub fn digest(path: &Path) -> io::Result<[u8; 32]> {
     hash_reader(&mut File::open(path)?)
 }
@@ -92,7 +92,7 @@ struct Cancellable<'a> {
 
 impl Read for Cancellable<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        // Interrupted заставляет io::copy повторять чтение вместо завершения отменённой операции
+        // Interrupted makes io::copy retry reads instead of ending a cancelled operation
         cancelled(self.cancel).map_err(io::Error::other)?;
         self.inner.read(buffer)
     }
@@ -104,7 +104,7 @@ impl Seek for Cancellable<'_> {
     }
 }
 
-/// Версия локального содержимого, которое будет записано в ZIP
+/// The version of local contents to be written into the ZIP
 pub fn content_version(path: &Path) -> io::Result<Version> {
     let mut reader = File::open(path)?;
     let mut crc = crc32fast::Hasher::new();
@@ -137,12 +137,12 @@ fn hash_reader(reader: &mut impl Read) -> io::Result<[u8; 32]> {
     Ok(hash.finalize().into())
 }
 
-/// Проверяет возможность записи обычного ZIP без шифрования, томов и ссылок
+/// Checks write support for an ordinary ZIP without encryption, volumes, or links
 pub fn writable(path: &Path) -> bool {
     inspect(path).is_ok()
 }
 
-/// Возвращает текущую версию конкретного файла ZIP
+/// Returns the current version of a file inside a ZIP
 pub fn version(archive: &Path, member: &Path) -> io::Result<Version> {
     let mut zip = zip::ZipArchive::new(File::open(archive)?).map_err(io::Error::other)?;
     let name = name(member)?;
@@ -219,7 +219,7 @@ fn cancelled(cancel: &AtomicBool) -> io::Result<()> {
     Ok(())
 }
 
-/// Обновляет ZIP целиком, фиксируя результат только после проверки и синхронизации
+/// Rewrites the ZIP, committing only after validation and synchronization
 pub fn update(
     archive: &Path,
     edits: &[Edit],
@@ -548,7 +548,7 @@ fn replace(original: &Path, prepared: &Path) -> io::Result<()> {
     use windows::core::PCWSTR;
     let original = crate::wide(original.as_os_str());
     let prepared = crate::wide(prepared.as_os_str());
-    // SAFETY: Оба пути завершены NUL и живут до завершения вызова, необязательные указатели пусты
+    // SAFETY: Both paths are NUL-terminated and live through the call, optional pointers are null
     unsafe {
         ReplaceFileW(
             PCWSTR(original.as_ptr()),

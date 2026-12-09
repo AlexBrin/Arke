@@ -1092,7 +1092,7 @@ fn op_paths(op: &FileOp) -> Vec<PathBuf> {
     }
 }
 
-// Корень архива остаётся обычным файлом в родительской папке
+// The archive root remains an ordinary file in its parent folder
 fn touches_archive(op: &FileOp, fs: &dyn arke_core::Fs) -> bool {
     let inside = |path: &Path| {
         path.parent()
@@ -3347,7 +3347,7 @@ fn undo_subject(undo: &Undo) -> Option<(String, usize)> {
 mod tests {
     use super::*;
 
-    // Запрещаем изменение содержимого, сохраняя операции с самим архивом снаружи
+    // Route archive contents through the archive layer while keeping outer file operations unchanged
     #[test]
     fn archive_operations_do_not_reach_the_shell() {
         use arke_core::Fs as _;

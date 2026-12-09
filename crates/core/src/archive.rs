@@ -501,7 +501,7 @@ pub struct ExtractSummary {
 
 /// Callbacks and cancellation for [`extract`].
 pub struct ExtractOptions<'a> {
-    /// Единственный относительный путь для извлечения, `None` извлекает весь архив
+    /// The single relative path to extract, or `None` to extract the entire archive
     pub only: Option<&'a Path>,
     /// Set from another thread to stop as soon as possible.
     pub cancel: &'a AtomicBool,

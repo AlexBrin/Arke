@@ -264,8 +264,8 @@ mod icon_wire {
     }
 }
 
-/// Файловые операции, для обычных путей Windows используется IFileOperation
-/// Виртуальные пути архивов обрабатываются приложением до вызова системного адаптера
+/// File operations use IFileOperation for ordinary Windows paths
+/// The application handles virtual archive paths before calling the system adapter
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileOp {
     /// Copies `sources` into `dest`.

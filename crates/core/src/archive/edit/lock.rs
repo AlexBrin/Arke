@@ -1,4 +1,4 @@
-//! Именованный mutex сериализует писателей разных процессов Arke и освобождается при сбое
+//! A named mutex serializes writers across Arke processes and is released on a crash
 
 #[cfg(windows)]
 mod platform {
@@ -27,7 +27,7 @@ mod platform {
         let hash = Sha256::digest(key.as_bytes());
         let suffix = crate::format::hex(&hash);
         let name = crate::wide(format!("Local\\ArkeArchiveWrite_{suffix}"));
-        // SAFETY: Имя завершено NUL, используется стандартная защита без начального владения
+        // SAFETY: The name is NUL-terminated, with default security and no initial ownership
         let handle = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }
             .map_err(io::Error::other)?;
         let mut writer = Writer {
@@ -36,7 +36,7 @@ mod platform {
         };
         loop {
             super::super::cancelled(cancel)?;
-            // SAFETY: Дескриптор mutex жив до завершения ожидания и освобождается в Drop
+            // SAFETY: The mutex handle lives through the wait and is closed in Drop
             match unsafe { WaitForSingleObject(handle, 100) } {
                 WAIT_OBJECT_0 | WAIT_ABANDONED => {
                     writer.locked = true;
@@ -51,10 +51,10 @@ mod platform {
     impl Drop for Writer {
         fn drop(&mut self) {
             if self.locked {
-                // SAFETY: Текущий поток владеет этим mutex
+                // SAFETY: The current thread owns this mutex
                 let _ = unsafe { ReleaseMutex(self.handle) };
             }
-            // SAFETY: Дескриптор получен CreateMutexW и закрывается ровно один раз
+            // SAFETY: The handle was obtained from CreateMutexW and is closed exactly once
             let _ = unsafe { CloseHandle(self.handle) };
         }
     }

@@ -134,7 +134,7 @@ pub fn thumbs_dir() -> Option<PathBuf> {
     local_file("thumbs")
 }
 
-/// Рабочие копии файлов из архивов, сохраняемые для восстановления после перезапуска
+/// Archive working copies retained for recovery after a restart
 pub fn archive_edits_dir() -> Option<PathBuf> {
     local_dir().map(|dir| dir.join("ArchiveEdits"))
 }

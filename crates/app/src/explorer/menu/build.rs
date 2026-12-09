@@ -1199,7 +1199,7 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     hide_entries(kept, &[])
 }
 
-// Команды записи показываются только для поддерживаемых ZIP
+// Write commands are shown only for supported ZIPs
 fn archive_menu(entries: &mut Vec<MenuEntry>, writable: bool) {
     use MenuCommand as C;
     entries.retain_mut(|entry| match entry {

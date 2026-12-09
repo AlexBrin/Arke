@@ -103,17 +103,17 @@ pub enum SizeItem {
 
 /// File system operations used by the directory service, search and previews.
 pub trait Fs: Send + Sync + 'static {
-    /// Возвращает физический путь открытого архива без обращения к диску
+    /// Returns the physical path of an open archive without accessing the disk
     fn archive_root(&self, path: &Path) -> Option<PathBuf> {
         let _ = path;
         None
     }
-    /// Проверяет сохранённые возможности записи без обращения к диску
+    /// Checks cached write capabilities without accessing the disk
     fn archive_writable(&self, path: &Path) -> bool {
         let _ = path;
         false
     }
-    /// Применяет изменения к открытому архиву в фоновом потоке
+    /// Applies changes to an open archive on a background thread
     fn edit_archive(
         &self,
         archive: &Path,
@@ -124,7 +124,7 @@ pub trait Fs: Send + Sync + 'static {
         let _ = (archive, edits, cancel, progress);
         Err(crate::archive::edit::unsupported())
     }
-    /// Записывает изменённые рабочие копии в архив в фоновом потоке
+    /// Saves modified working copies back into the archive on a background thread
     fn save_archive_changes(
         &self,
         path: &Path,
@@ -134,12 +134,12 @@ pub trait Fs: Send + Sync + 'static {
         let _ = (path, cancel, progress);
         Err(crate::archive::edit::unsupported())
     }
-    /// Проверяет, относится ли путь к открытому архиву, без обращения к диску
+    /// Checks whether a path belongs to an open archive without accessing the disk
     fn is_archive_path(&self, path: &Path) -> bool {
         let _ = path;
         false
     }
-    /// Возвращает локальную копию файла для внешнего приложения, выполняется в фоне
+    /// Returns a local copy for an external application, called on a background thread
     fn local_path(&self, path: &Path) -> io::Result<PathBuf> {
         Ok(path.to_path_buf())
     }

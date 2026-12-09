@@ -1,4 +1,4 @@
-//! Рабочие копии переживают закрытие вкладки и могут быть восстановлены после перезапуска
+//! Working copies survive closed tabs and can be recovered after a restart
 
 use super::{ArchiveFs, WorkingCopy};
 use crate::Fs;
@@ -50,7 +50,7 @@ impl ArchiveFs {
         };
         let data = serde_json::to_vec(&record(path, &saved)).map_err(io::Error::other)?;
         crate::fs::replace_file(&manifest, &directory.path().join("session.partial"), data)?;
-        // Каталог содержит пользовательскую правку, его нельзя удалять при завершении процесса
+        // This directory contains user edits and must survive process exit
         let _ = directory.keep();
         std::mem::swap(copy, &mut saved);
         Ok(())
@@ -179,7 +179,7 @@ impl ArchiveFs {
             copy.hash = hash;
             copy.version = version;
             if let Some(manifest) = &copy.manifest {
-                // Ошибка служебной записи после фиксации не должна сообщать, что архив не сохранён
+                // A failed recovery record update must not report that the committed archive was not saved
                 let persisted = serde_json::to_vec(&record(&copies[index].0, copy))
                     .map_err(io::Error::other)
                     .and_then(|data| {

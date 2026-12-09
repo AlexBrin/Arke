@@ -1,4 +1,4 @@
-//! Операции ZIP используют ту же очередь и прогресс, что и обычные файловые операции
+//! ZIP operations share the queue and progress reporting used by ordinary file operations
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

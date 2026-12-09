@@ -1,4 +1,4 @@
-//! Архивы как каталоги с записью поддерживаемых ZIP и без распаковки при переходах
+//! Browse archives as directories without extracting them, with write support for compatible ZIPs
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
@@ -17,7 +17,7 @@ use crate::{Entry, EntryKind};
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const CACHE_ARCHIVES: usize = 8;
 const MAX_ITEMS: usize = 1_000_000;
-/// Ограничивает временную распаковку файла для открытия и предпросмотра
+/// Limits temporary extraction for opening and previewing a file
 pub(super) const MAX_FILE_SIZE: u64 = 512 * 1024 * 1024;
 
 type Decoder = dyn Fn(&[u8]) -> String + Send + Sync;
@@ -31,7 +31,7 @@ struct Catalog {
     copies: Mutex<HashMap<PathBuf, PathBuf>>,
 }
 
-/// ArchiveFs добавляет навигацию внутри локальных архивов к существующей файловой системе
+/// ArchiveFs adds local archive navigation to an existing filesystem
 pub struct ArchiveFs {
     inner: Arc<dyn Fs>,
     decode: Arc<Decoder>,
@@ -39,7 +39,7 @@ pub struct ArchiveFs {
     roots: Mutex<HashMap<PathBuf, bool>>,
     external: Mutex<HashMap<PathBuf, Arc<Mutex<WorkingCopy>>>>,
     recovery_dir: Option<PathBuf>,
-    // Внешнее приложение может удерживать копию после перехода в другую вкладку
+    // An external application may keep a copy open after the user switches tabs
     copies: Mutex<Vec<tempfile::TempDir>>,
 }
 
@@ -51,7 +51,7 @@ struct WorkingCopy {
 }
 
 impl ArchiveFs {
-    /// New создаёт слой архивов, декодер должен совпадать с используемым при распаковке
+    /// Creates an archive layer using the same filename decoder as extraction
     pub fn new(inner: Arc<dyn Fs>, decode: Arc<Decoder>) -> Self {
         Self {
             inner,
@@ -64,7 +64,7 @@ impl ArchiveFs {
         }
     }
 
-    /// Задаёт каталог восстановления рабочих копий без обращения к файловой системе
+    /// Sets the working copy recovery directory without accessing the filesystem
     #[must_use]
     pub fn with_recovery_dir(mut self, directory: Option<PathBuf>) -> Self {
         self.recovery_dir = directory;
@@ -271,8 +271,8 @@ impl Fs for ArchiveFs {
     ) -> io::Result<()> {
         super::edit::update(archive, edits, cancel, progress)?;
         self.catalogs.lock().remove(archive);
-        // Перезагрузка восстанавливает возможности записи для других открытых вкладок
-        // Фиксация уже завершена, ошибка повторного чтения не отменяет успешную запись
+        // Reload write capabilities for other open tabs
+        // The update is committed, so a failed reload must not report a failed write
         let _ = self.catalog(archive);
         Ok(())
     }
